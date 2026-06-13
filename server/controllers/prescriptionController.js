@@ -1,13 +1,16 @@
-import db from '../config/db.js'
+import { supabase } from '../config/supabase.js'
 
 export async function getPrescriptions(req, res) {
   const { patientId } = req.params
   try {
-    const result = await db.query(
-      'SELECT * FROM prescriptions WHERE patient_id = $1 ORDER BY created_at ASC',
-      [patientId]
-    )
-    res.json(result.rows)
+    const { data, error } = await supabase
+      .from('prescriptions')
+      .select('*')
+      .eq('patient_id', patientId)
+      .order('created_at', { ascending: true })
+
+    if (error) throw error
+    res.json(data)
   } catch (err) {
     console.error('getPrescriptions error:', err)
     res.status(500).json({ error: 'Failed to fetch prescriptions' })
@@ -20,12 +23,21 @@ export async function addPrescription(req, res) {
     return res.status(400).json({ error: 'patientId, name, and dosage are required' })
   }
   try {
-    const result = await db.query(
-      `INSERT INTO prescriptions (patient_id, name, dosage, frequency, time, status)
-       VALUES ($1, $2, $3, $4, $5, 'Pending') RETURNING *`,
-      [patientId, name, dosage, frequency || 'Once daily', time || '']
-    )
-    res.status(201).json(result.rows[0])
+    const { data, error } = await supabase
+      .from('prescriptions')
+      .insert({
+        patient_id: patientId,
+        name,
+        dosage,
+        frequency: frequency || 'Once daily',
+        time: time || '',
+        status: 'Pending'
+      })
+      .select()
+      .single()
+
+    if (error) throw error
+    res.status(201).json(data)
   } catch (err) {
     console.error('addPrescription error:', err)
     res.status(500).json({ error: 'Failed to add prescription' })
@@ -35,7 +47,12 @@ export async function addPrescription(req, res) {
 export async function deletePrescription(req, res) {
   const { id } = req.params
   try {
-    await db.query('DELETE FROM prescriptions WHERE prescription_id = $1', [id])
+    const { error } = await supabase
+      .from('prescriptions')
+      .delete()
+      .eq('prescription_id', id)
+
+    if (error) throw error
     res.json({ success: true })
   } catch (err) {
     console.error('deletePrescription error:', err)
@@ -47,16 +64,21 @@ export async function updatePrescription(req, res) {
   const { id } = req.params
   const { name, dosage, frequency, time } = req.body
   try {
-    const result = await db.query(
-      `UPDATE prescriptions SET
-        name = COALESCE($1, name),
-        dosage = COALESCE($2, dosage),
-        frequency = COALESCE($3, frequency),
-        time = COALESCE($4, time)
-       WHERE prescription_id = $5 RETURNING *`,
-      [name ?? null, dosage ?? null, frequency ?? null, time ?? null, id]
-    )
-    res.json(result.rows[0])
+    const updates = {}
+    if (name != null) updates.name = name
+    if (dosage != null) updates.dosage = dosage
+    if (frequency != null) updates.frequency = frequency
+    if (time != null) updates.time = time
+
+    const { data, error } = await supabase
+      .from('prescriptions')
+      .update(updates)
+      .eq('prescription_id', id)
+      .select()
+      .single()
+
+    if (error) throw error
+    res.json(data)
   } catch (err) {
     console.error('updatePrescription error:', err)
     res.status(500).json({ error: 'Failed to update prescription' })
@@ -66,15 +88,25 @@ export async function updatePrescription(req, res) {
 export async function togglePrescriptionStatus(req, res) {
   const { id } = req.params
   try {
-    const current = await db.query('SELECT status FROM prescriptions WHERE prescription_id = $1', [id])
-    if (current.rows.length === 0) return res.status(404).json({ error: 'Not found' })
+    const { data: current, error: fetchErr } = await supabase
+      .from('prescriptions')
+      .select('status')
+      .eq('prescription_id', id)
+      .maybeSingle()
 
-    const newStatus = current.rows[0].status === 'Taken' ? 'Pending' : 'Taken'
-    const result = await db.query(
-      'UPDATE prescriptions SET status = $1 WHERE prescription_id = $2 RETURNING *',
-      [newStatus, id]
-    )
-    res.json(result.rows[0])
+    if (fetchErr) throw fetchErr
+    if (!current) return res.status(404).json({ error: 'Not found' })
+
+    const newStatus = current.status === 'Taken' ? 'Pending' : 'Taken'
+    const { data, error } = await supabase
+      .from('prescriptions')
+      .update({ status: newStatus })
+      .eq('prescription_id', id)
+      .select()
+      .single()
+
+    if (error) throw error
+    res.json(data)
   } catch (err) {
     console.error('togglePrescriptionStatus error:', err)
     res.status(500).json({ error: 'Failed to update prescription status' })

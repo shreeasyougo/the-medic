@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs'
-import db from '../config/db.js'
+import { supabase } from '../config/supabase.js'
 
 const DEMO_USERS = [
   {
@@ -37,23 +37,40 @@ const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString()
 export async function seedDemoData(req, res) {
   try {
     const results = { created: [], skipped: [], errors: [] }
-    const userIds = {}
 
+    const userIds = {}
     for (const u of DEMO_USERS) {
-      const existing = await db.query('SELECT user_id FROM users WHERE email = $1', [u.email])
-      if (existing.rows.length > 0) {
-        userIds[u.role] = existing.rows[0].user_id
+      const { data: existing } = await supabase
+        .from('users')
+        .select('user_id')
+        .eq('email', u.email)
+        .maybeSingle()
+
+      if (existing) {
+        userIds[u.role] = existing.user_id
         results.skipped.push(`${u.role} (${u.email}) already exists`)
         continue
       }
 
       const hash = await bcrypt.hash(u.password, 10)
-      const created = await db.query(
-        `INSERT INTO users (name, email, password_hash, role, specialty, phone, date_of_birth, blood_type, emergency_contact)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING user_id`,
-        [u.name, u.email, hash, u.role, u.specialty || null, u.phone || null, u.date_of_birth || null, u.blood_type || null, u.emergency_contact || null]
-      )
-      userIds[u.role] = created.rows[0].user_id
+      const { data: created, error } = await supabase
+        .from('users')
+        .insert({
+          name: u.name,
+          email: u.email,
+          password_hash: hash,
+          role: u.role,
+          specialty: u.specialty || null,
+          phone: u.phone || null,
+          date_of_birth: u.date_of_birth || null,
+          blood_type: u.blood_type || null,
+          emergency_contact: u.emergency_contact || null
+        })
+        .select('user_id')
+        .single()
+
+      if (error) { results.errors.push(`${u.role}: ${error.message}`); continue }
+      userIds[u.role] = created.user_id
       results.created.push(`${u.role} (${u.email})`)
     }
 
@@ -65,110 +82,99 @@ export async function seedDemoData(req, res) {
       return res.status(500).json({ error: 'Patient user missing', results })
     }
 
-    const existingPat = await db.query('SELECT patient_id FROM patients WHERE patient_id = $1', [patientId])
-    if (existingPat.rows.length === 0) {
-      await db.query(
-        'INSERT INTO patients (patient_id, doctor_id, caretaker_id) VALUES ($1, $2, $3)',
-        [patientId, doctorId || null, caretakerId || null]
-      )
+    const { data: existingPat } = await supabase
+      .from('patients')
+      .select('patient_id')
+      .eq('patient_id', patientId)
+      .maybeSingle()
+
+    if (!existingPat) {
+      await supabase.from('patients').insert({
+        patient_id: patientId,
+        doctor_id: doctorId || null,
+        caretaker_id: caretakerId || null
+      })
       results.created.push('patient → doctor/caretaker link')
     } else {
-      await db.query(
-        'UPDATE patients SET doctor_id = $1, caretaker_id = $2 WHERE patient_id = $3',
-        [doctorId || null, caretakerId || null, patientId]
-      )
+      await supabase.from('patients').update({
+        doctor_id: doctorId || null,
+        caretaker_id: caretakerId || null
+      }).eq('patient_id', patientId)
       results.skipped.push('patient link (updated doctor/caretaker)')
     }
 
-    const existingReadings = await db.query(
-      'SELECT reading_id FROM sugar_readings WHERE patient_id = $1 LIMIT 1',
-      [patientId]
-    )
-    if (existingReadings.rows.length === 0) {
+    const { data: existingReadings } = await supabase
+      .from('sugar_readings')
+      .select('reading_id')
+      .eq('patient_id', patientId)
+      .limit(1)
+
+    if (!existingReadings || existingReadings.length === 0) {
       const readings = [
-        [patientId, 'Breakfast', 'Before Meal', 98,  'Normal', daysAgo(6)],
-        [patientId, 'Lunch',     'After Meal',  162, 'High',   daysAgo(6)],
-        [patientId, 'Dinner',    'After Meal',  134, 'Normal', daysAgo(5)],
-        [patientId, 'Breakfast', 'Before Meal', 75,  'Low',    daysAgo(4)],
-        [patientId, 'Lunch',     'Before Meal', 110, 'Normal', daysAgo(4)],
-        [patientId, 'Dinner',    'After Meal',  148, 'High',   daysAgo(3)],
-        [patientId, 'Breakfast', 'Before Meal', 102, 'Normal', daysAgo(2)],
-        [patientId, 'Lunch',     'After Meal',  138, 'Normal', daysAgo(2)],
-        [patientId, 'Dinner',    'Before Meal', 95,  'Normal', daysAgo(1)],
-        [patientId, 'Breakfast', 'Before Meal', 88,  'Normal', hoursAgo(3)]
+        { patient_id: patientId, meal_type: 'Breakfast', timing: 'Before Meal', sugar_level: 98,  status: 'Normal', recorded_at: daysAgo(6) },
+        { patient_id: patientId, meal_type: 'Lunch',     timing: 'After Meal',  sugar_level: 162, status: 'High',   recorded_at: daysAgo(6) },
+        { patient_id: patientId, meal_type: 'Dinner',    timing: 'After Meal',  sugar_level: 134, status: 'Normal', recorded_at: daysAgo(5) },
+        { patient_id: patientId, meal_type: 'Breakfast', timing: 'Before Meal', sugar_level: 75,  status: 'Low',    recorded_at: daysAgo(4) },
+        { patient_id: patientId, meal_type: 'Lunch',     timing: 'Before Meal', sugar_level: 110, status: 'Normal', recorded_at: daysAgo(4) },
+        { patient_id: patientId, meal_type: 'Dinner',    timing: 'After Meal',  sugar_level: 148, status: 'High',   recorded_at: daysAgo(3) },
+        { patient_id: patientId, meal_type: 'Breakfast', timing: 'Before Meal', sugar_level: 102, status: 'Normal', recorded_at: daysAgo(2) },
+        { patient_id: patientId, meal_type: 'Lunch',     timing: 'After Meal',  sugar_level: 138, status: 'Normal', recorded_at: daysAgo(2) },
+        { patient_id: patientId, meal_type: 'Dinner',    timing: 'Before Meal', sugar_level: 95,  status: 'Normal', recorded_at: daysAgo(1) },
+        { patient_id: patientId, meal_type: 'Breakfast', timing: 'Before Meal', sugar_level: 88,  status: 'Normal', recorded_at: hoursAgo(3) }
       ]
-      for (const r of readings) {
-        await db.query(
-          `INSERT INTO sugar_readings (patient_id, meal_type, timing, sugar_level, status, recorded_at)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
-          r
-        )
-      }
+      await supabase.from('sugar_readings').insert(readings)
       results.created.push(`${readings.length} sugar readings`)
     } else {
       results.skipped.push('sugar readings (already exist)')
     }
 
     if (doctorId) {
-      const existingMsgs = await db.query(
-        `SELECT message_id FROM messages
-         WHERE (sender_id = $1 AND receiver_id = $2) OR (sender_id = $2 AND receiver_id = $1)
-         LIMIT 1`,
-        [patientId, doctorId]
-      )
-      if (existingMsgs.rows.length === 0) {
-        await db.query(
-          'INSERT INTO messages (sender_id, receiver_id, message_text, sent_at) VALUES ($1, $2, $3, $4)',
-          [doctorId, patientId, 'Your morning fasting blood sugars are looking much more stable this week. Keep up the great work!', hoursAgo(6)]
-        )
-        await db.query(
-          'INSERT INTO messages (sender_id, receiver_id, message_text, sent_at) VALUES ($1, $2, $3, $4)',
-          [patientId, doctorId, 'Thank you Dr. Sarah! I have been walking for 20 minutes after dinner as well.', hoursAgo(5)]
-        )
-        await db.query(
-          'INSERT INTO messages (sender_id, receiver_id, message_text, sent_at) VALUES ($1, $2, $3, $4)',
-          [doctorId, patientId, "Excellent! Exercise after meals really helps with post-meal glucose spikes. Let's keep this up for another week and review.", hoursAgo(4)]
-        )
+      const { data: existingMsgs } = await supabase
+        .from('messages')
+        .select('message_id')
+        .or(`and(sender_id.eq.${patientId},receiver_id.eq.${doctorId}),and(sender_id.eq.${doctorId},receiver_id.eq.${patientId})`)
+        .limit(1)
+
+      if (!existingMsgs || existingMsgs.length === 0) {
+        await supabase.from('messages').insert([
+          { sender_id: doctorId, receiver_id: patientId, message_text: 'Your morning fasting blood sugars are looking much more stable this week. Keep up the great work!', sent_at: hoursAgo(6) },
+          { sender_id: patientId, receiver_id: doctorId, message_text: 'Thank you Dr. Sarah! I have been walking for 20 minutes after dinner as well.', sent_at: hoursAgo(5) },
+          { sender_id: doctorId, receiver_id: patientId, message_text: "Excellent! Exercise after meals really helps with post-meal glucose spikes. Let's keep this up for another week and review.", sent_at: hoursAgo(4) }
+        ])
         results.created.push('3 demo messages (patient ↔ doctor)')
       } else {
         results.skipped.push('messages (already exist)')
       }
     }
 
-    const existingRx = await db.query(
-      'SELECT prescription_id FROM prescriptions WHERE patient_id = $1 LIMIT 1',
-      [patientId]
-    )
-    if (existingRx.rows.length === 0) {
-      const rxList = [
-        [patientId, 'Metformin',  '500mg', 'Twice daily', 'With meals', 'Pending'],
-        [patientId, 'Jardiance',  '10mg',  'Once daily',  'Morning',    'Pending'],
-        [patientId, 'Lisinopril', '5mg',   'Once daily',  'Evening',    'Taken']
-      ]
-      for (const rx of rxList) {
-        await db.query(
-          'INSERT INTO prescriptions (patient_id, name, dosage, frequency, time, status) VALUES ($1, $2, $3, $4, $5, $6)',
-          rx
-        )
-      }
+    const { data: existingRx } = await supabase
+      .from('prescriptions')
+      .select('prescription_id')
+      .eq('patient_id', patientId)
+      .limit(1)
+
+    if (!existingRx || existingRx.length === 0) {
+      await supabase.from('prescriptions').insert([
+        { patient_id: patientId, name: 'Metformin',  dosage: '500mg', frequency: 'Twice daily', time: 'With meals',  status: 'Pending' },
+        { patient_id: patientId, name: 'Jardiance',  dosage: '10mg',  frequency: 'Once daily',  time: 'Morning',     status: 'Pending' },
+        { patient_id: patientId, name: 'Lisinopril', dosage: '5mg',   frequency: 'Once daily',  time: 'Evening',     status: 'Taken'   }
+      ])
       results.created.push('3 demo prescriptions')
     } else {
       results.skipped.push('prescriptions (already exist)')
     }
 
-    const existingNotifs = await db.query(
-      'SELECT notification_id FROM notifications WHERE user_id = $1 LIMIT 1',
-      [patientId]
-    )
-    if (existingNotifs.rows.length === 0) {
-      await db.query(
-        "INSERT INTO notifications (user_id, type, message, is_read) VALUES ($1, 'Alert', $2, false)",
-        [patientId, 'Welcome to Glucolyse! Your care team is connected.']
-      )
-      await db.query(
-        "INSERT INTO notifications (user_id, type, message, is_read) VALUES ($1, 'Sugar Check', $2, false)",
-        [patientId, 'Reminder: Log your fasting blood sugar first thing in the morning.']
-      )
+    const { data: existingNotifs } = await supabase
+      .from('notifications')
+      .select('notification_id')
+      .eq('user_id', patientId)
+      .limit(1)
+
+    if (!existingNotifs || existingNotifs.length === 0) {
+      await supabase.from('notifications').insert([
+        { user_id: patientId, type: 'Alert',       message: 'Welcome to Glucolyse! Your care team is connected.', is_read: false },
+        { user_id: patientId, type: 'Sugar Check', message: 'Reminder: Log your fasting blood sugar first thing in the morning.', is_read: false }
+      ])
       results.created.push('2 welcome notifications')
     } else {
       results.skipped.push('notifications (already exist)')
