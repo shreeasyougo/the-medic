@@ -587,31 +587,42 @@ export default function PatientDashboard() {
           <AnimatePresence>
           {showForm && (
             <motion.div
-              initial={{ opacity: 0, y: -12, scale: 0.98 }}
+              initial={{ opacity: 0, y: -14, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -12, scale: 0.98 }}
+              exit={{ opacity: 0, y: -14, scale: 0.98 }}
               transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-              className="bg-surface-card rounded-2xl border border-primary/20 shadow-card p-6 ring-1 ring-primary/10">
-              <div className="flex justify-between items-center mb-4">
-                <h3 className="text-lg font-bold text-text-heading">Log Sugar Reading</h3>
-                <button onClick={() => setShowForm(false)} className="text-text-muted hover:text-text-secondary cursor-pointer p-1 rounded-lg hover:bg-surface-elevated transition-colors">
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              className="log-form-card p-6">
+              <div className="flex items-center justify-between mb-5">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                    <svg className="w-4.5 h-4.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                    </svg>
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-text-heading">Log Blood Sugar Reading</h3>
+                    <p className="text-[11px] text-text-muted mt-0.5">Record your current glucose level</p>
+                  </div>
+                </div>
+                <button onClick={() => setShowForm(false)} className="text-text-muted hover:text-text-secondary cursor-pointer p-1.5 rounded-lg hover:bg-surface-elevated transition-colors">
+                  <svg className="w-4.5 h-4.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
               </div>
+              <div className="h-px bg-surface-border mb-5" />
               <form onSubmit={handleAdd} className="grid grid-cols-1 sm:grid-cols-4 gap-4 items-end">
                 <div>
                   <label className="block text-[10px] font-bold text-text-muted mb-1.5 uppercase tracking-wider">Meal Type</label>
                   <select value={form.mealType} onChange={e => setForm(f => ({ ...f, mealType: e.target.value }))}
-                    className="w-full px-4 py-2.5 text-sm rounded-lg border border-surface-border bg-surface text-text-body focus:outline-none focus:border-primary hover:border-primary/50 transition-colors">
+                    className="form-input cursor-pointer">
                     {meals.map(m => <option key={m}>{m}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold text-text-muted mb-1.5 uppercase tracking-wider">Timing</label>
                   <select value={form.timing} onChange={e => setForm(f => ({ ...f, timing: e.target.value }))}
-                    className="w-full px-4 py-2.5 text-sm rounded-lg border border-surface-border bg-surface text-text-body focus:outline-none focus:border-primary hover:border-primary/50 transition-colors">
+                    className="form-input cursor-pointer">
                     {timings.map(t => <option key={t}>{t}</option>)}
                   </select>
                 </div>
@@ -619,12 +630,32 @@ export default function PatientDashboard() {
                   <label className="block text-[10px] font-bold text-text-muted mb-1.5 uppercase tracking-wider">Level (mg/dL)</label>
                   <input type="number" required min="20" max="600" placeholder="e.g. 110" value={form.sugarLevel}
                     onChange={e => setForm(f => ({ ...f, sugarLevel: e.target.value }))}
-                    className="w-full px-4 py-2.5 text-sm rounded-lg border border-surface-border bg-surface text-text-body focus:outline-none focus:border-primary hover:border-primary/50 transition-colors" />
+                    className="form-input" />
                 </div>
-                <button type="submit" disabled={saving}
-                  className="w-full py-2.5 bg-primary hover:bg-primary-dark text-white font-semibold text-sm rounded-lg shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5 cursor-pointer disabled:opacity-50">
-                  {saving ? 'Saving...' : 'Submit Entry'}
-                </button>
+                <motion.button
+                  type="submit"
+                  disabled={saving}
+                  whileHover={{ translateY: -1 }}
+                  whileTap={{ scale: 0.97 }}
+                  className="w-full py-[0.625rem] bg-gradient-to-r from-primary to-primary-dark text-white font-bold text-sm rounded-[0.625rem] shadow-sm hover:shadow-md transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
+                >
+                  {saving ? (
+                    <>
+                      <svg className="animate-spin w-3.5 h-3.5" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+                      </svg>
+                      Saving…
+                    </>
+                  ) : (
+                    <>
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                      </svg>
+                      Submit Entry
+                    </>
+                  )}
+                </motion.button>
               </form>
             </motion.div>
           )}
@@ -651,59 +682,73 @@ export default function PatientDashboard() {
           </motion.div>
 
           {/* ── Recent Readings Log ── */}
-          <div className="bg-surface-card rounded-2xl border border-surface-border shadow-soft hover-lift transition-all duration-300">
+          <div className="bg-surface-card rounded-2xl border border-surface-border shadow-soft hover-lift transition-all duration-300 overflow-hidden">
             <button
               onClick={() => setLogOpen(o => !o)}
-              className="w-full flex items-center justify-between p-5 cursor-pointer group"
+              className="w-full flex items-center justify-between px-5 py-4 cursor-pointer group hover:bg-surface-elevated/30 transition-colors"
             >
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-primary-50 text-primary flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                   </svg>
                 </div>
                 <div className="text-left">
-                  <h3 className="text-sm font-bold text-text-heading">Recent Readings Log</h3>
-                  <p className="text-text-secondary text-[11px]">{filteredReadings.length} entries · tap to expand · click ✕ to remove a wrong entry</p>
+                  <h3 className="section-title">Recent Readings Log</h3>
+                  <p className="section-title-sub">{filteredReadings.length} entries · tap to expand</p>
                 </div>
               </div>
-              <svg className={`w-4 h-4 text-text-muted transition-transform duration-200 ${logOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
-              </svg>
+              <div className="flex items-center gap-3">
+                {filteredReadings.length > 0 && (
+                  <span className="hidden sm:inline text-[10px] font-bold bg-primary/10 text-primary px-2.5 py-1 rounded-full">
+                    {filteredReadings.filter(r => r.status === 'High').length} High · {filteredReadings.filter(r => r.status === 'Low').length} Low
+                  </span>
+                )}
+                <svg className={`w-4 h-4 text-text-muted transition-transform duration-200 ${logOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                </svg>
+              </div>
             </button>
 
             {logOpen && (
-              <div className="px-5 pb-5">
+              <div className="border-t border-surface-border">
                 {filteredReadings.length === 0 ? (
-                  <p className="text-xs text-text-muted text-center py-4">No readings in this period.</p>
+                  <div className="empty-state">
+                    <div className="empty-state-icon">📋</div>
+                    <p className="text-xs font-semibold text-text-secondary">No readings in this period</p>
+                    <p className="text-[11px] text-text-muted">Log your first reading with the button above</p>
+                  </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-xs">
+                    <table className="w-full text-xs data-table">
                       <thead>
-                        <tr className="text-text-muted uppercase tracking-wider text-[9px]">
-                          <th className="text-left pb-2 font-bold">Date</th>
-                          <th className="text-left pb-2 font-bold">Meal</th>
-                          <th className="text-left pb-2 font-bold">Timing</th>
-                          <th className="text-left pb-2 font-bold">Level</th>
-                          <th className="text-left pb-2 font-bold">Status</th>
-                          <th className="text-right pb-2 font-bold">Remove</th>
+                        <tr className="bg-surface-elevated/50 border-b border-surface-border">
+                          <th className="text-left px-5 py-2.5 text-[10px] font-bold text-text-muted uppercase tracking-wider">Date</th>
+                          <th className="text-left px-3 py-2.5 text-[10px] font-bold text-text-muted uppercase tracking-wider">Meal</th>
+                          <th className="text-left px-3 py-2.5 text-[10px] font-bold text-text-muted uppercase tracking-wider hidden sm:table-cell">Timing</th>
+                          <th className="text-left px-3 py-2.5 text-[10px] font-bold text-text-muted uppercase tracking-wider">Level</th>
+                          <th className="text-left px-3 py-2.5 text-[10px] font-bold text-text-muted uppercase tracking-wider">Status</th>
+                          <th className="text-right px-5 py-2.5 text-[10px] font-bold text-text-muted uppercase tracking-wider">Remove</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-surface-border/50">
+                      <tbody>
                         {[...filteredReadings].reverse().map(r => (
-                          <tr key={r.reading_id} className="hover:bg-surface-elevated/40 transition-colors">
-                            <td className="py-2 text-text-secondary">{new Date(r.recorded_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</td>
-                            <td className="py-2 text-text-body font-medium">{r.meal_type}</td>
-                            <td className="py-2 text-text-secondary">{r.timing}</td>
-                            <td className="py-2 font-bold text-text-heading">{r.sugar_level} <span className="font-normal text-text-muted">mg/dL</span></td>
-                            <td className="py-2">
-                              <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${r.status === 'High' ? 'bg-rose-500/10 text-rose-600' : r.status === 'Low' ? 'bg-amber-500/10 text-amber-600' : 'bg-emerald-500/10 text-emerald-600'}`}>
-                                {r.status}
+                          <tr key={r.reading_id} className="border-b border-surface-border/40 last:border-0">
+                            <td className="px-5 py-3 text-text-secondary font-medium whitespace-nowrap">
+                              {new Date(r.recorded_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                              <span className="text-text-muted ml-1 text-[10px]">{new Date(r.recorded_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                            </td>
+                            <td className="px-3 py-3 text-text-body font-semibold">{r.meal_type}</td>
+                            <td className="px-3 py-3 text-text-secondary hidden sm:table-cell">{r.timing}</td>
+                            <td className="px-3 py-3 font-bold text-text-heading tabular-nums">{r.sugar_level} <span className="font-normal text-text-muted text-[10px]">mg/dL</span></td>
+                            <td className="px-3 py-3">
+                              <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${r.status === 'High' ? 'badge-high' : r.status === 'Low' ? 'badge-low' : 'badge-normal'}`}>
+                                {r.status === 'High' ? '↑' : r.status === 'Low' ? '↓' : '→'} {r.status}
                               </span>
                             </td>
-                            <td className="py-2 text-right">
+                            <td className="px-5 py-3 text-right">
                               <button onClick={() => handleDeleteReading(r.reading_id)}
-                                className="text-text-muted hover:text-rose-500 hover:bg-rose-50 p-1 rounded-lg transition-all cursor-pointer"
+                                className="text-text-muted hover:text-rose-500 hover:bg-rose-50 p-1.5 rounded-lg transition-all cursor-pointer"
                                 title="Remove this entry">
                                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                                   <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -726,15 +771,18 @@ export default function PatientDashboard() {
               initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
               className="lg:col-span-2 bg-surface-card rounded-2xl border border-surface-border p-6 shadow-soft hover-lift transition-all duration-300">
-              <div className="flex items-center justify-between mb-6">
+              <div className="flex items-center justify-between mb-5">
                 <div>
-                  <h3 className="text-base font-bold text-text-heading">Sugar Trends</h3>
-                  <p className="text-text-secondary text-xs mt-0.5">Breakfast · Lunch · Dinner readings</p>
+                  <div className="flex items-center gap-2 mb-0.5">
+                    <span className="w-2 h-2 rounded-full bg-primary" />
+                    <h3 className="section-title">Sugar Trends</h3>
+                  </div>
+                  <p className="section-title-sub pl-4">Breakfast · Lunch · Dinner readings</p>
                 </div>
-                <div className="flex gap-1 bg-surface-elevated rounded-lg p-1">
+                <div className="filter-pill-group">
                   {[['week', 'Week'], ['month', 'Month'], ['year', 'Year']].map(([val, label]) => (
                     <button key={val} onClick={() => setFilter(val)}
-                      className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${filter === val ? 'bg-white dark:bg-slate-700 text-text-heading shadow-sm' : 'text-text-muted hover:text-text-secondary'}`}>
+                      className={`filter-pill ${filter === val ? 'active' : ''}`}>
                       {label}
                     </button>
                   ))}
@@ -747,8 +795,11 @@ export default function PatientDashboard() {
               transition={{ duration: 0.4, delay: 0.18, ease: [0.16, 1, 0.3, 1] }}
               className="bg-surface-card rounded-2xl border border-surface-border p-6 shadow-soft hover-lift transition-all duration-300"
             >
-              <h3 className="text-base font-bold text-text-heading mb-1">Log Breakdown</h3>
-              <p className="text-text-secondary text-xs mb-4">High · Low · Normal distribution ({filterLabel})</p>
+              <div className="flex items-center gap-2 mb-0.5">
+                <span className="w-2 h-2 rounded-full bg-violet-500" />
+                <h3 className="section-title">Log Breakdown</h3>
+              </div>
+              <p className="section-title-sub pl-4 mb-5">Distribution for {filterLabel}</p>
               <ReadingPieChart data={filteredReadings} />
             </motion.div>
           </div>
@@ -883,13 +934,13 @@ export default function PatientDashboard() {
                 </div>
               ) : (
                 <>
-                  <div className="flex-1 overflow-y-auto space-y-3 my-4 pr-1 text-xs max-h-[170px]">
+                  <div className="flex-1 overflow-y-auto space-y-2.5 my-4 pr-1 text-xs max-h-[170px]">
                     {messages.map((msg) => (
                       <div key={msg.message_id || msg.sent_at} className={`flex flex-col ${msg.sender_id === user.id ? 'items-end' : 'items-start'}`}>
-                        <span className="text-[9px] text-text-muted font-medium mb-0.5">
+                        <span className="text-[9px] text-text-muted font-medium mb-1 px-1">
                           {msg.sender_id === user.id ? 'You' : msg.sender_name} · {new Date(msg.sent_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
-                        <div className={`p-3 rounded-2xl max-w-[85%] leading-relaxed ${msg.sender_id === user.id ? 'bg-primary text-white rounded-tr-none' : 'bg-surface-elevated text-text-body rounded-tl-none'}`}>
+                        <div className={`px-3.5 py-2.5 max-w-[85%] leading-relaxed text-[11.5px] ${msg.sender_id === user.id ? 'msg-bubble-self' : 'msg-bubble-other'}`}>
                           {msg.message_text}
                         </div>
                       </div>
@@ -897,8 +948,8 @@ export default function PatientDashboard() {
                   </div>
                   <form onSubmit={handleSendMessage} className="flex gap-2">
                     <input type="text" placeholder="Ask your doctor..." value={newMessage} onChange={e => setNewMessage(e.target.value)}
-                      className="flex-1 px-4 py-2 text-xs rounded-lg border border-surface-border focus:outline-none focus:border-primary bg-surface text-text-body placeholder-text-muted" />
-                    <button type="submit" className="bg-primary hover:bg-primary-dark text-white px-3.5 py-2 rounded-lg font-semibold text-xs transition-colors cursor-pointer hover:shadow-sm">
+                      className="form-input flex-1" />
+                    <button type="submit" className="bg-primary hover:bg-primary-dark text-white px-3.5 py-2 rounded-[0.625rem] font-bold text-xs transition-all cursor-pointer hover:shadow-sm hover:-translate-y-0.5 shrink-0">
                       Send
                     </button>
                   </form>
@@ -912,25 +963,29 @@ export default function PatientDashboard() {
             <div id="caretaker-chat-section" className="bg-surface-card rounded-2xl border border-surface-border p-6 shadow-soft hover-lift transition-all duration-300 flex flex-col">
               <div className="flex items-center gap-3 pb-3 border-b border-surface-border mb-3">
                 <div className="relative">
-                  <div className="w-9 h-9 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center font-bold text-sm">
+                  <div className="w-9 h-9 rounded-full bg-gradient-to-br from-teal-400 to-emerald-500 text-white flex items-center justify-center font-bold text-sm shadow-sm">
                     {linkedCaretaker.name?.charAt(0)}
                   </div>
                   <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 border-2 border-surface-card rounded-full" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-text-heading">Chat with {linkedCaretaker.name}</h3>
-                  <p className="text-[11px] text-text-secondary">Direct line to your caretaker</p>
+                  <h3 className="section-title">Chat with {linkedCaretaker.name}</h3>
+                  <p className="section-title-sub">Direct line to your caretaker</p>
                 </div>
               </div>
-              <div className="flex-1 overflow-y-auto space-y-3 text-xs pr-1 max-h-[220px] min-h-[120px]">
+              <div className="flex-1 overflow-y-auto space-y-2.5 text-xs pr-1 max-h-[220px] min-h-[120px]">
                 {caretakerMessages.length === 0 ? (
-                  <div className="text-center py-6 text-text-muted text-[11px]">No messages yet. Say hello!</div>
+                  <div className="empty-state py-6">
+                    <div className="text-2xl mb-1">👋</div>
+                    <p className="text-[11px] text-text-muted font-medium">No messages yet — say hello!</p>
+                  </div>
                 ) : caretakerMessages.map(msg => (
                   <div key={msg.message_id || msg.sent_at} className={`flex flex-col ${msg.sender_id === user.id ? 'items-end' : 'items-start'}`}>
-                    <span className="text-[9px] text-text-muted font-medium mb-0.5">
+                    <span className="text-[9px] text-text-muted font-medium mb-1 px-1">
                       {msg.sender_id === user.id ? 'You' : msg.sender_name} · {new Date(msg.sent_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </span>
-                    <div className={`p-3 rounded-2xl max-w-[85%] leading-relaxed ${msg.sender_id === user.id ? 'bg-teal-500 text-white rounded-tr-none' : 'bg-surface-elevated text-text-body rounded-tl-none'}`}>
+                    <div className={`px-3.5 py-2.5 max-w-[85%] leading-relaxed text-[11.5px] ${msg.sender_id === user.id ? 'bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-sm' : 'msg-bubble-other'}`}
+                      style={msg.sender_id === user.id ? { borderRadius: '1.25rem 1.25rem 0.25rem 1.25rem' } : {}}>
                       {msg.message_text}
                     </div>
                   </div>
@@ -938,8 +993,8 @@ export default function PatientDashboard() {
               </div>
               <form onSubmit={handleSendCaretakerMessage} className="flex gap-2 mt-4 pt-3 border-t border-surface-border">
                 <input type="text" placeholder="Message your caretaker..." value={caretakerNewMessage} onChange={e => setCaretakerNewMessage(e.target.value)}
-                  className="flex-1 px-4 py-2 text-xs rounded-lg border border-surface-border focus:outline-none focus:border-teal-400 bg-surface text-text-body placeholder-text-muted" />
-                <button type="submit" className="bg-teal-500 hover:bg-teal-600 text-white px-3.5 py-2 rounded-lg font-semibold text-xs transition-colors cursor-pointer hover:shadow-sm">
+                  className="form-input flex-1" />
+                <button type="submit" className="bg-teal-500 hover:bg-teal-600 text-white px-3.5 py-2 rounded-[0.625rem] font-bold text-xs transition-all cursor-pointer hover:shadow-sm hover:-translate-y-0.5 shrink-0">
                   Send
                 </button>
               </form>

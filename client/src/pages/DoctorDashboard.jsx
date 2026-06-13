@@ -535,22 +535,28 @@ export default function DoctorDashboard() {
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                   <div className="lg:col-span-2 bg-surface-card rounded-2xl border border-surface-border p-6 shadow-soft hover-lift transition-all duration-300">
                     <div className="flex items-center justify-between mb-1">
-                      <h3 className="text-base font-bold text-text-heading">Blood Sugar Monitor</h3>
-                      <div className="flex gap-1 bg-surface-elevated rounded-lg p-1">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-full bg-primary" />
+                        <h3 className="section-title">Blood Sugar Monitor</h3>
+                      </div>
+                      <div className="filter-pill-group">
                         {[['week', 'Week'], ['month', 'Month'], ['year', 'Year']].map(([val, label]) => (
                           <button key={val} onClick={() => setReadingsFilter(val)}
-                            className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${readingsFilter === val ? 'bg-white dark:bg-slate-700 text-text-heading shadow-sm' : 'text-text-muted hover:text-text-secondary'}`}>
+                            className={`filter-pill ${readingsFilter === val ? 'active' : ''}`}>
                             {label}
                           </button>
                         ))}
                       </div>
                     </div>
-                    <p className="text-text-secondary text-xs mb-5">Historic reading levels mapping</p>
+                    <p className="section-title-sub pl-4 mb-5">Historic reading levels mapping</p>
                     <SugarLineChart data={readings} />
                   </div>
                   <div className="bg-surface-card rounded-2xl border border-surface-border p-6 shadow-soft hover-lift transition-all duration-300">
-                    <h3 className="text-base font-bold text-text-heading mb-1">Risk Breakdown</h3>
-                    <p className="text-text-secondary text-xs mb-5">Safe vs danger ranges</p>
+                    <div className="flex items-center gap-2 mb-0.5">
+                      <span className="w-2 h-2 rounded-full bg-violet-500" />
+                      <h3 className="section-title">Risk Breakdown</h3>
+                    </div>
+                    <p className="section-title-sub pl-4 mb-5">Safe vs danger ranges</p>
                     <ReadingPieChart data={readings} />
                   </div>
                 </div>
@@ -679,13 +685,13 @@ export default function DoctorDashboard() {
                       </div>
                     </div>
 
-                    <div className="flex-1 overflow-y-auto space-y-3 text-xs pr-1">
+                    <div className="flex-1 overflow-y-auto space-y-2.5 text-xs pr-1">
                       {messages.map((msg) => (
                         <div key={msg.message_id || msg.sent_at} className={`flex flex-col ${msg.sender_id === user.id ? 'items-end' : 'items-start'}`}>
-                          <span className="text-[9px] text-text-muted font-medium mb-0.5">
+                          <span className="text-[9px] text-text-muted font-medium mb-1 px-1">
                             {msg.sender_id === user.id ? 'You' : msg.sender_name} · {new Date(msg.sent_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </span>
-                          <div className={`p-3 rounded-2xl max-w-[85%] leading-relaxed ${msg.sender_id === user.id ? 'bg-primary text-white rounded-tr-none' : 'bg-surface-elevated text-text-body rounded-tl-none'}`}>
+                          <div className={`px-3.5 py-2.5 max-w-[85%] leading-relaxed text-[11.5px] ${msg.sender_id === user.id ? 'msg-bubble-self' : 'msg-bubble-other'}`}>
                             {msg.message_text}
                           </div>
                         </div>
@@ -694,9 +700,9 @@ export default function DoctorDashboard() {
 
                     <form onSubmit={handleSendMessage} className="flex gap-2 mt-4 pt-3 border-t border-surface-border">
                       <input type="text" placeholder="Type consultation message..." value={newMessage} onChange={e => setNewMessage(e.target.value)}
-                        className="flex-1 px-4 py-2 text-xs rounded-lg border border-surface-border focus:outline-none focus:border-primary bg-surface text-text-body placeholder-text-muted hover:border-primary/40 transition-colors" />
+                        className="form-input flex-1" />
                       <button type="submit"
-                        className="bg-primary hover:bg-primary-dark text-white px-4 py-2 rounded-lg font-semibold text-xs transition-all cursor-pointer hover:-translate-y-0.5 hover:shadow-sm">
+                        className="bg-primary hover:bg-primary-dark text-white px-4 py-2 rounded-[0.625rem] font-bold text-xs transition-all cursor-pointer hover:-translate-y-0.5 hover:shadow-sm shrink-0">
                         Send
                       </button>
                     </form>
