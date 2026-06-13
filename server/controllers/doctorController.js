@@ -1,25 +1,16 @@
-import { supabase } from '../config/supabase.js'
+import db from '../config/db.js'
 
 export async function getPatients(req, res) {
   const userId = req.user.userId
   try {
-    const { data: links, error: linkErr } = await supabase
-      .from('patients')
-      .select('patient_id')
-      .or(`doctor_id.eq.${userId},caretaker_id.eq.${userId}`)
-
-    if (linkErr) throw linkErr
-    if (!links || links.length === 0) return res.json([])
-
-    const ids = links.map(p => p.patient_id)
-    const { data, error } = await supabase
-      .from('users')
-      .select('user_id, name, email, phone, blood_type, emergency_contact, created_at')
-      .in('user_id', ids)
-      .order('name')
-
-    if (error) throw error
-    res.json(data)
+    const result = await db.query(
+      `SELECT u.user_id, u.name, u.email, u.phone, u.blood_type, u.emergency_contact, u.created_at
+       FROM patients p JOIN users u ON p.patient_id = u.user_id
+       WHERE p.doctor_id = $1 OR p.caretaker_id = $1
+       ORDER BY u.name`,
+      [userId]
+    )
+    res.json(result.rows)
   } catch (err) {
     console.error('getPatients error:', err)
     res.status(500).json({ error: 'Failed to fetch patients' })
@@ -29,16 +20,12 @@ export async function getPatients(req, res) {
 export async function getPatientById(req, res) {
   const { patientId } = req.params
   try {
-    const { data, error } = await supabase
-      .from('users')
-      .select('user_id, name, email, role')
-      .eq('user_id', patientId)
-      .eq('role', 'Patient')
-      .maybeSingle()
-
-    if (error) throw error
-    if (!data) return res.status(404).json({ error: 'Patient not found' })
-    res.json(data)
+    const result = await db.query(
+      `SELECT user_id, name, email, role FROM users WHERE user_id = $1 AND role = 'Patient'`,
+      [patientId]
+    )
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Patient not found' })
+    res.json(result.rows[0])
   } catch (err) {
     console.error('getPatientById error:', err)
     res.status(500).json({ error: 'Failed to fetch patient' })
@@ -48,32 +35,22 @@ export async function getPatientById(req, res) {
 export async function getMyDoctor(req, res) {
   const patientId = req.user.userId
   try {
-    const { data: pat, error: patErr } = await supabase
-      .from('patients')
-      .select('doctor_id, caretaker_id')
-      .eq('patient_id', patientId)
-      .maybeSingle()
-
-    if (patErr) throw patErr
+    const patResult = await db.query(
+      'SELECT doctor_id, caretaker_id FROM patients WHERE patient_id = $1',
+      [patientId]
+    )
+    const pat = patResult.rows[0]
 
     let doctor = null
     let caretaker = null
 
     if (pat?.doctor_id) {
-      const { data } = await supabase
-        .from('users')
-        .select('user_id, name, email, role')
-        .eq('user_id', pat.doctor_id)
-        .maybeSingle()
-      doctor = data || null
+      const r = await db.query('SELECT user_id, name, email, role FROM users WHERE user_id = $1', [pat.doctor_id])
+      doctor = r.rows[0] || null
     }
     if (pat?.caretaker_id) {
-      const { data } = await supabase
-        .from('users')
-        .select('user_id, name, email, role')
-        .eq('user_id', pat.caretaker_id)
-        .maybeSingle()
-      caretaker = data || null
+      const r = await db.query('SELECT user_id, name, email, role FROM users WHERE user_id = $1', [pat.caretaker_id])
+      caretaker = r.rows[0] || null
     }
 
     res.json({ doctor, caretaker })
@@ -87,15 +64,13 @@ export async function searchProfessionals(req, res) {
   const { q } = req.query
   if (!q || q.trim().length < 2) return res.json([])
   try {
-    const term = q.toLowerCase()
-    const { data, error } = await supabase
-      .from('users')
-      .select('user_id, name, email, role')
-      .in('role', ['Doctor', 'Caretaker'])
-      .or(`name.ilike.%${term}%,email.ilike.%${term}%`)
-
-    if (error) throw error
-    res.json(data)
+    const term = `%${q.toLowerCase()}%`
+    const result = await db.query(
+      `SELECT user_id, name, email, role FROM users
+       WHERE role IN ('Doctor', 'Caretaker') AND (LOWER(name) LIKE $1 OR LOWER(email) LIKE $1)`,
+      [term]
+    )
+    res.json(result.rows)
   } catch (err) {
     console.error('searchProfessionals error:', err)
     res.status(500).json({ error: 'Search failed' })
@@ -107,21 +82,16 @@ export async function sendConnectionRequest(req, res) {
   const fromId = req.user.userId
   if (!toId) return res.status(400).json({ error: 'Target user required' })
   try {
-    const { data: existing } = await supabase
-      .from('connection_requests')
-      .select('request_id')
-      .eq('from_id', fromId)
-      .eq('to_id', toId)
-      .eq('status', 'pending')
-      .maybeSingle()
+    const existing = await db.query(
+      `SELECT request_id FROM connection_requests WHERE from_id = $1 AND to_id = $2 AND status = 'pending'`,
+      [fromId, toId]
+    )
+    if (existing.rows.length > 0) return res.json({ success: true, alreadySent: true })
 
-    if (existing) return res.json({ success: true, alreadySent: true })
-
-    const { error } = await supabase
-      .from('connection_requests')
-      .insert({ from_id: fromId, to_id: toId, status: 'pending' })
-
-    if (error) throw error
+    await db.query(
+      `INSERT INTO connection_requests (from_id, to_id, status) VALUES ($1, $2, 'pending')`,
+      [fromId, toId]
+    )
     res.json({ success: true })
   } catch (err) {
     console.error('sendConnectionRequest error:', err)
@@ -132,29 +102,14 @@ export async function sendConnectionRequest(req, res) {
 export async function getPendingRequests(req, res) {
   const userId = req.user.userId
   try {
-    const { data: requests, error } = await supabase
-      .from('connection_requests')
-      .select('*')
-      .eq('to_id', userId)
-      .eq('status', 'pending')
-
-    if (error) throw error
-    if (!requests || requests.length === 0) return res.json([])
-
-    const fromIds = requests.map(r => r.from_id)
-    const { data: users } = await supabase
-      .from('users')
-      .select('user_id, name, email, photo_url')
-      .in('user_id', fromIds)
-
-    const userMap = Object.fromEntries((users || []).map(u => [u.user_id, u]))
-    const rows = requests.map(r => ({
-      ...r,
-      patient_name: userMap[r.from_id]?.name || 'Unknown',
-      patient_email: userMap[r.from_id]?.email || '',
-      patient_photo: userMap[r.from_id]?.photo_url || null
-    }))
-    res.json(rows)
+    const result = await db.query(
+      `SELECT cr.*, u.name as patient_name, u.email as patient_email, u.photo_url as patient_photo
+       FROM connection_requests cr
+       JOIN users u ON cr.from_id = u.user_id
+       WHERE cr.to_id = $1 AND cr.status = 'pending'`,
+      [userId]
+    )
+    res.json(result.rows)
   } catch (err) {
     console.error('getPendingRequests error:', err)
     res.status(500).json({ error: 'Failed to fetch pending requests' })
@@ -168,49 +123,33 @@ export async function respondToRequest(req, res) {
     return res.status(400).json({ error: 'Invalid request' })
   }
   try {
-    const { data: cr, error: crErr } = await supabase
-      .from('connection_requests')
-      .select('*')
-      .eq('request_id', requestId)
-      .eq('to_id', userId)
-      .maybeSingle()
-
-    if (crErr) throw crErr
+    const crResult = await db.query(
+      'SELECT * FROM connection_requests WHERE request_id = $1 AND to_id = $2',
+      [requestId, userId]
+    )
+    const cr = crResult.rows[0]
     if (!cr) return res.status(404).json({ error: 'Request not found' })
 
     if (action === 'accept') {
-      const { data: roleRow } = await supabase
-        .from('users')
-        .select('role')
-        .eq('user_id', userId)
-        .single()
-      const role = roleRow?.role
+      const roleResult = await db.query('SELECT role FROM users WHERE user_id = $1', [userId])
+      const role = roleResult.rows[0]?.role
 
-      const { data: patRow } = await supabase
-        .from('patients')
-        .select('patient_id')
-        .eq('patient_id', cr.from_id)
-        .maybeSingle()
+      const patResult = await db.query('SELECT patient_id FROM patients WHERE patient_id = $1', [cr.from_id])
 
-      if (!patRow) {
-        await supabase.from('patients').insert({
-          patient_id: cr.from_id,
-          doctor_id: role === 'Doctor' ? userId : null,
-          caretaker_id: role === 'Caretaker' ? userId : null
-        })
+      if (patResult.rows.length === 0) {
+        await db.query(
+          'INSERT INTO patients (patient_id, doctor_id, caretaker_id) VALUES ($1, $2, $3)',
+          [cr.from_id, role === 'Doctor' ? userId : null, role === 'Caretaker' ? userId : null]
+        )
       } else if (role === 'Doctor') {
-        await supabase.from('patients').update({ doctor_id: userId }).eq('patient_id', cr.from_id)
+        await db.query('UPDATE patients SET doctor_id = $1 WHERE patient_id = $2', [userId, cr.from_id])
       } else if (role === 'Caretaker') {
-        await supabase.from('patients').update({ caretaker_id: userId }).eq('patient_id', cr.from_id)
+        await db.query('UPDATE patients SET caretaker_id = $1 WHERE patient_id = $2', [userId, cr.from_id])
       }
     }
 
-    const { error: updErr } = await supabase
-      .from('connection_requests')
-      .update({ status: action === 'accept' ? 'accepted' : 'rejected' })
-      .eq('request_id', requestId)
-
-    if (updErr) throw updErr
+    const newStatus = action === 'accept' ? 'accepted' : 'rejected'
+    await db.query('UPDATE connection_requests SET status = $1 WHERE request_id = $2', [newStatus, requestId])
     res.json({ success: true })
   } catch (err) {
     console.error('respondToRequest error:', err)
@@ -221,29 +160,14 @@ export async function respondToRequest(req, res) {
 export async function getMyRequests(req, res) {
   const fromId = req.user.userId
   try {
-    const { data: requests, error } = await supabase
-      .from('connection_requests')
-      .select('*')
-      .eq('from_id', fromId)
-
-    if (error) throw error
-    if (!requests || requests.length === 0) return res.json([])
-
-    const toIds = requests.map(r => r.to_id)
-    const { data: users } = await supabase
-      .from('users')
-      .select('user_id, name, email, role, photo_url')
-      .in('user_id', toIds)
-
-    const userMap = Object.fromEntries((users || []).map(u => [u.user_id, u]))
-    const rows = requests.map(r => ({
-      ...r,
-      to_name: userMap[r.to_id]?.name || 'Unknown',
-      to_email: userMap[r.to_id]?.email || '',
-      to_role: userMap[r.to_id]?.role || '',
-      to_photo: userMap[r.to_id]?.photo_url || null
-    }))
-    res.json(rows)
+    const result = await db.query(
+      `SELECT cr.*, u.name as to_name, u.email as to_email, u.role as to_role, u.photo_url as to_photo
+       FROM connection_requests cr
+       JOIN users u ON cr.to_id = u.user_id
+       WHERE cr.from_id = $1`,
+      [fromId]
+    )
+    res.json(result.rows)
   } catch (err) {
     console.error('getMyRequests error:', err)
     res.status(500).json({ error: 'Failed to fetch requests' })
@@ -255,27 +179,21 @@ export async function updatePatientContact(req, res) {
   const caregiverId = req.user.userId
   const { phone, emergencyContact } = req.body
   try {
-    const { data: link } = await supabase
-      .from('patients')
-      .select('patient_id')
-      .eq('patient_id', patientId)
-      .or(`doctor_id.eq.${caregiverId},caretaker_id.eq.${caregiverId}`)
-      .maybeSingle()
+    const link = await db.query(
+      'SELECT patient_id FROM patients WHERE patient_id = $1 AND (doctor_id = $2 OR caretaker_id = $2)',
+      [patientId, caregiverId]
+    )
+    if (link.rows.length === 0) return res.status(403).json({ error: 'Not authorized to update this patient' })
 
-    if (!link) return res.status(403).json({ error: 'Not authorized to update this patient' })
-
-    const updates = {}
-    if (phone != null) updates.phone = phone
-    if (emergencyContact != null) updates.emergency_contact = emergencyContact
-
-    const { data, error } = await supabase
-      .from('users')
-      .update(updates)
-      .eq('user_id', patientId)
-      .select('user_id, name, phone, emergency_contact')
-      .single()
-
-    if (error) throw error
+    const result = await db.query(
+      `UPDATE users SET
+        phone = COALESCE($1, phone),
+        emergency_contact = COALESCE($2, emergency_contact)
+       WHERE user_id = $3
+       RETURNING user_id, name, phone, emergency_contact`,
+      [phone ?? null, emergencyContact ?? null, patientId]
+    )
+    const data = result.rows[0]
     res.json({ user_id: data.user_id, name: data.name, phone: data.phone, emergencyContact: data.emergency_contact })
   } catch (err) {
     console.error('updatePatientContact error:', err)

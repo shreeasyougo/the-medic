@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
-import { supabase } from '../config/supabase.js'
+import db from '../config/db.js'
 import dotenv from 'dotenv'
 dotenv.config()
 
@@ -16,39 +16,25 @@ export async function register(req, res) {
     return res.status(400).json({ error: 'All fields required' })
   }
   try {
-    const { data: existing } = await supabase
-      .from('users')
-      .select('user_id')
-      .eq('email', email)
-      .maybeSingle()
-
-    if (existing) {
+    const existing = await db.query('SELECT user_id FROM users WHERE email = $1', [email])
+    if (existing.rows.length > 0) {
       return res.status(409).json({ error: 'Email already registered' })
     }
 
     const hash = await bcrypt.hash(password, 10)
-    const { data: user, error } = await supabase
-      .from('users')
-      .insert({
-        name, email, password_hash: hash, role,
-        phone: phone || null,
-        date_of_birth: dateOfBirth || null,
-        specialty: specialty || null,
-        blood_type: bloodType || null,
-        emergency_contact: emergencyContact || null,
-        photo_url: photoUrl || null
-      })
-      .select('user_id, name, email, role, phone, date_of_birth, specialty, blood_type, emergency_contact, photo_url')
-      .single()
-
-    if (error) throw error
+    const result = await db.query(
+      `INSERT INTO users (name, email, password_hash, role, phone, date_of_birth, specialty, blood_type, emergency_contact, photo_url)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING user_id, name, email, role, phone, date_of_birth, specialty, blood_type, emergency_contact, photo_url`,
+      [name, email, hash, role, phone || null, dateOfBirth || null, specialty || null, bloodType || null, emergencyContact || null, photoUrl || null]
+    )
+    const user = result.rows[0]
 
     if (role === 'Patient') {
-      await supabase.from('patients').insert({
-        patient_id: user.user_id,
-        doctor_id: doctorId || null,
-        caretaker_id: null
-      })
+      await db.query(
+        'INSERT INTO patients (patient_id, doctor_id, caretaker_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+        [user.user_id, doctorId || null, null]
+      )
     }
 
     const token = jwt.sign(
@@ -83,13 +69,9 @@ export async function login(req, res) {
     return res.status(400).json({ error: 'Email and password required' })
   }
   try {
-    const { data: user, error } = await supabase
-      .from('users')
-      .select('*')
-      .eq('email', email)
-      .maybeSingle()
+    const result = await db.query('SELECT * FROM users WHERE email = $1', [email])
+    const user = result.rows[0]
 
-    if (error) throw error
     if (!user) return res.status(401).json({ error: 'Invalid credentials' })
 
     const valid = await bcrypt.compare(password, user.password_hash)
@@ -125,23 +107,20 @@ export async function updateProfile(req, res) {
   const userId = req.user.userId
   const { phone, dateOfBirth, specialty, bloodType, emergencyContact, photoUrl, name } = req.body
   try {
-    const updates = {}
-    if (name != null) updates.name = name
-    if (phone != null) updates.phone = phone
-    if (dateOfBirth != null) updates.date_of_birth = dateOfBirth
-    if (specialty != null) updates.specialty = specialty
-    if (bloodType != null) updates.blood_type = bloodType
-    if (emergencyContact != null) updates.emergency_contact = emergencyContact
-    if (photoUrl != null) updates.photo_url = photoUrl
-
-    const { data: u, error } = await supabase
-      .from('users')
-      .update(updates)
-      .eq('user_id', userId)
-      .select('user_id, name, email, role, phone, date_of_birth, specialty, blood_type, emergency_contact, photo_url')
-      .single()
-
-    if (error) throw error
+    const result = await db.query(
+      `UPDATE users SET
+        name = COALESCE($1, name),
+        phone = COALESCE($2, phone),
+        date_of_birth = COALESCE($3, date_of_birth),
+        specialty = COALESCE($4, specialty),
+        blood_type = COALESCE($5, blood_type),
+        emergency_contact = COALESCE($6, emergency_contact),
+        photo_url = COALESCE($7, photo_url)
+       WHERE user_id = $8
+       RETURNING user_id, name, email, role, phone, date_of_birth, specialty, blood_type, emergency_contact, photo_url`,
+      [name ?? null, phone ?? null, dateOfBirth ?? null, specialty ?? null, bloodType ?? null, emergencyContact ?? null, photoUrl ?? null, userId]
+    )
+    const u = result.rows[0]
     if (!u) return res.status(404).json({ error: 'User not found' })
 
     res.json({

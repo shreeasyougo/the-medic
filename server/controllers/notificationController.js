@@ -1,18 +1,14 @@
-import { supabase } from '../config/supabase.js'
+import db from '../config/db.js'
 import { sendNotificationToUser } from '../services/notificationService.js'
 
 export async function getNotifications(req, res) {
   const userId = req.user.userId
   try {
-    const { data, error } = await supabase
-      .from('notifications')
-      .select('*')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(50)
-
-    if (error) throw error
-    res.json(data)
+    const result = await db.query(
+      `SELECT * FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`,
+      [userId]
+    )
+    res.json(result.rows)
   } catch (err) {
     console.error('getNotifications error:', err)
     res.status(500).json({ error: 'Failed to fetch notifications' })
@@ -22,14 +18,11 @@ export async function getNotifications(req, res) {
 export async function getUnreadCount(req, res) {
   const userId = req.user.userId
   try {
-    const { count, error } = await supabase
-      .from('notifications')
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', userId)
-      .eq('is_read', false)
-
-    if (error) throw error
-    res.json({ count: count || 0 })
+    const result = await db.query(
+      `SELECT COUNT(*) as count FROM notifications WHERE user_id = $1 AND is_read = false`,
+      [userId]
+    )
+    res.json({ count: parseInt(result.rows[0]?.count || 0) })
   } catch (err) {
     console.error('getUnreadCount error:', err)
     res.status(500).json({ error: 'Failed to fetch count' })
@@ -39,12 +32,7 @@ export async function getUnreadCount(req, res) {
 export async function markRead(req, res) {
   const { id } = req.params
   try {
-    const { error } = await supabase
-      .from('notifications')
-      .update({ is_read: true })
-      .eq('notification_id', id)
-
-    if (error) throw error
+    await db.query('UPDATE notifications SET is_read = true WHERE notification_id = $1', [id])
     res.json({ success: true })
   } catch (err) {
     console.error('markRead error:', err)
@@ -55,12 +43,7 @@ export async function markRead(req, res) {
 export async function markAllRead(req, res) {
   const userId = req.user.userId
   try {
-    const { error } = await supabase
-      .from('notifications')
-      .update({ is_read: true })
-      .eq('user_id', userId)
-
-    if (error) throw error
+    await db.query('UPDATE notifications SET is_read = true WHERE user_id = $1', [userId])
     res.json({ success: true })
   } catch (err) {
     console.error('markAllRead error:', err)
@@ -73,12 +56,7 @@ export async function saveFCMToken(req, res) {
   const { token } = req.body
   if (!token) return res.status(400).json({ error: 'Token required' })
   try {
-    const { error } = await supabase
-      .from('users')
-      .update({ fcm_token: token })
-      .eq('user_id', userId)
-
-    if (error) throw error
+    await db.query('UPDATE users SET fcm_token = $1 WHERE user_id = $2', [token, userId])
     res.json({ success: true })
   } catch (err) {
     console.error('saveFCMToken error:', err)
@@ -89,12 +67,7 @@ export async function saveFCMToken(req, res) {
 export async function removeFCMToken(req, res) {
   const userId = req.user.userId
   try {
-    const { error } = await supabase
-      .from('users')
-      .update({ fcm_token: null })
-      .eq('user_id', userId)
-
-    if (error) throw error
+    await db.query('UPDATE users SET fcm_token = NULL WHERE user_id = $1', [userId])
     res.json({ success: true })
   } catch (err) {
     console.error('removeFCMToken error:', err)
@@ -139,14 +112,11 @@ export async function sendNotification(req, res) {
     return res.status(400).json({ error: 'All fields required' })
   }
   try {
-    const { data, error } = await supabase
-      .from('notifications')
-      .insert({ user_id: userId, type, message })
-      .select()
-      .single()
-
-    if (error) throw error
-    res.status(201).json(data)
+    const result = await db.query(
+      `INSERT INTO notifications (user_id, type, message) VALUES ($1, $2, $3) RETURNING *`,
+      [userId, type, message]
+    )
+    res.status(201).json(result.rows[0])
   } catch (err) {
     console.error('sendNotification error:', err)
     res.status(500).json({ error: 'Failed to send notification' })

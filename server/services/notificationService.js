@@ -1,36 +1,28 @@
-import { supabase } from '../config/supabase.js'
+import db from '../config/db.js'
 import { sendPushNotification } from '../firebaseAdmin.js'
 import { emitToUser } from '../socketManager.js'
 
 export async function sendNotificationToUser(userId, title, body, type = 'Alert') {
   try {
-    const { data: notif } = await supabase
-      .from('notifications')
-      .insert({ user_id: userId, type, message: `${title}: ${body}` })
-      .select()
-      .single()
+    const result = await db.query(
+      `INSERT INTO notifications (user_id, type, message) VALUES ($1, $2, $3) RETURNING *`,
+      [userId, type, `${title}: ${body}`]
+    )
+    const notif = result.rows[0]
     if (notif) emitToUser(userId, 'newNotification', notif)
   } catch (err) {
     console.error('[Notification] DB insert error:', err.message)
   }
 
   try {
-    const { data: user } = await supabase
-      .from('users')
-      .select('fcm_token')
-      .eq('user_id', userId)
-      .maybeSingle()
-
-    const fcmToken = user?.fcm_token
+    const userResult = await db.query('SELECT fcm_token FROM users WHERE user_id = $1', [userId])
+    const fcmToken = userResult.rows[0]?.fcm_token
     if (!fcmToken) return { success: false, reason: 'no_token' }
 
     const result = await sendPushNotification(fcmToken, title, body)
 
     if (!result.success && result.reason === 'invalid_token') {
-      await supabase
-        .from('users')
-        .update({ fcm_token: null })
-        .eq('user_id', userId)
+      await db.query('UPDATE users SET fcm_token = NULL WHERE user_id = $1', [userId])
       console.log(`[Notification] Removed stale FCM token for user ${userId}`)
     }
 
@@ -55,21 +47,16 @@ export async function sendBloodSugarAlert(patientId, level, mealType, timing) {
   await sendNotificationToUser(patientId, title, body, type)
 
   try {
-    const { data: pat } = await supabase
-      .from('patients')
-      .select('doctor_id, caretaker_id')
-      .eq('patient_id', patientId)
-      .maybeSingle()
-
+    const patResult = await db.query(
+      'SELECT doctor_id, caretaker_id FROM patients WHERE patient_id = $1',
+      [patientId]
+    )
+    const pat = patResult.rows[0]
     if (!pat) return
 
-    const { data: patUser } = await supabase
-      .from('users')
-      .select('name')
-      .eq('user_id', patientId)
-      .maybeSingle()
+    const nameResult = await db.query('SELECT name FROM users WHERE user_id = $1', [patientId])
+    const patName = nameResult.rows[0]?.name || 'Your patient'
 
-    const patName = patUser?.name || 'Your patient'
     const cgTitle = isHigh ? 'Patient Alert: High Blood Sugar' : 'Patient Alert: Low Blood Sugar'
     const cgBody = isHigh
       ? `${patName}'s ${timing.toLowerCase()} ${mealType.toLowerCase()} reading is ${level} mg/dL — above safe range.`
