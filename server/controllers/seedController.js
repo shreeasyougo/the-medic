@@ -38,6 +38,7 @@ export async function seedDemoData(req, res) {
   try {
     const results = { created: [], skipped: [], errors: [] }
 
+    // 1. Upsert demo users
     const userIds = {}
     for (const u of DEMO_USERS) {
       const { data: existing } = await supabase
@@ -82,6 +83,7 @@ export async function seedDemoData(req, res) {
       return res.status(500).json({ error: 'Patient user missing', results })
     }
 
+    // 2. Link patient to doctor + caretaker
     const { data: existingPat } = await supabase
       .from('patients')
       .select('patient_id')
@@ -96,6 +98,7 @@ export async function seedDemoData(req, res) {
       })
       results.created.push('patient → doctor/caretaker link')
     } else {
+      // Ensure doctor and caretaker are linked even if patient row pre-existed
       await supabase.from('patients').update({
         doctor_id: doctorId || null,
         caretaker_id: caretakerId || null
@@ -103,6 +106,7 @@ export async function seedDemoData(req, res) {
       results.skipped.push('patient link (updated doctor/caretaker)')
     }
 
+    // 3. Seed sugar readings (only if none exist for this patient)
     const { data: existingReadings } = await supabase
       .from('sugar_readings')
       .select('reading_id')
@@ -128,6 +132,7 @@ export async function seedDemoData(req, res) {
       results.skipped.push('sugar readings (already exist)')
     }
 
+    // 4. Seed messages between patient and doctor
     if (doctorId) {
       const { data: existingMsgs } = await supabase
         .from('messages')
@@ -139,7 +144,7 @@ export async function seedDemoData(req, res) {
         await supabase.from('messages').insert([
           { sender_id: doctorId, receiver_id: patientId, message_text: 'Your morning fasting blood sugars are looking much more stable this week. Keep up the great work!', sent_at: hoursAgo(6) },
           { sender_id: patientId, receiver_id: doctorId, message_text: 'Thank you Dr. Sarah! I have been walking for 20 minutes after dinner as well.', sent_at: hoursAgo(5) },
-          { sender_id: doctorId, receiver_id: patientId, message_text: "Excellent! Exercise after meals really helps with post-meal glucose spikes. Let's keep this up for another week and review.", sent_at: hoursAgo(4) }
+          { sender_id: doctorId, receiver_id: patientId, message_text: 'Excellent! Exercise after meals really helps with post-meal glucose spikes. Let\'s keep this up for another week and review.', sent_at: hoursAgo(4) }
         ])
         results.created.push('3 demo messages (patient ↔ doctor)')
       } else {
@@ -147,6 +152,7 @@ export async function seedDemoData(req, res) {
       }
     }
 
+    // 5. Seed prescriptions
     const { data: existingRx } = await supabase
       .from('prescriptions')
       .select('prescription_id')
@@ -164,6 +170,7 @@ export async function seedDemoData(req, res) {
       results.skipped.push('prescriptions (already exist)')
     }
 
+    // 6. Seed a welcome notification for patient
     const { data: existingNotifs } = await supabase
       .from('notifications')
       .select('notification_id')

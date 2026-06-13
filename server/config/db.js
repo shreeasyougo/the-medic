@@ -12,22 +12,14 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const DB_FILE = path.join(__dirname, 'db.json')
 
-const pool = new pg.Pool(
-  process.env.DATABASE_URL
-    ? {
-        connectionString: process.env.DATABASE_URL,
-        ssl: { rejectUnauthorized: false },
-        connectionTimeoutMillis: 5000
-      }
-    : {
-        host: process.env.DB_HOST || process.env.PGHOST || 'localhost',
-        port: parseInt(process.env.DB_PORT || process.env.PGPORT || '5432'),
-        database: process.env.DB_NAME || process.env.PGDATABASE || 'diatrack',
-        user: process.env.DB_USER || process.env.PGUSER || 'postgres',
-        password: process.env.DB_PASSWORD || process.env.PGPASSWORD || 'postgres',
-        connectionTimeoutMillis: 5000
-      }
-)
+const pool = new pg.Pool({
+  host: process.env.DB_HOST || 'localhost',
+  port: parseInt(process.env.DB_PORT || '5432'),
+  database: process.env.DB_NAME || 'diatrack',
+  user: process.env.DB_USER || 'postgres',
+  password: process.env.DB_PASSWORD || 'postgres',
+  connectionTimeoutMillis: 1000
+})
 
 let useFallback = false
 
